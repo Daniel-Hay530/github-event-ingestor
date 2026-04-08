@@ -1,0 +1,76 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.compose
+    command: ["./bin/rails", "server", "-b", "0.0.0.0", "-p", "3000"]
+    volumes:
+      - .:/rails
+    ports:
+      - "3000:3000"
+    environment:
+      RAILS_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_development
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ingest:
+    build:
+      context: .
+      dockerfile: Dockerfile.compose
+    command:
+      [
+        "sh",
+        "-c",
+        "./bin/rails db:prepare && ./bin/rails runner \"puts '[ingest] placeholder — implement GitHub events ingestion'\"",
+      ]
+    volumes:
+      - .:/rails
+    environment:
+      RAILS_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_development
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile.compose
+    command:
+      [
+        "sh",
+        "-c",
+        "./bin/rails db:prepare && RAILS_ENV=test ./bin/rails db:prepare && ./bin/rails zeitwerk:check && ./bin/rails runner \"puts '[test] smoke OK (add RSpec/Minitest in a later wave)'\"",
+      ]
+    volumes:
+      - .:/rails
+    environment:
+      RAILS_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_development
+      RAILS_TEST_DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_test
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

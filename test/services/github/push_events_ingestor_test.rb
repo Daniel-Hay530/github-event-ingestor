@@ -36,7 +36,7 @@ module GitHub
       )
 
       client = EventsClient.new(events_url: @url, logger: nil)
-      result = PushEventsIngestor.new(client: client, logger: nil).run
+      result = build_ingestor(client).run
 
       assert_equal 2, result.fetched
       assert_equal 1, result.push_event_candidates
@@ -65,7 +65,7 @@ module GitHub
       )
 
       client = EventsClient.new(events_url: @url, logger: nil)
-      ingestor = PushEventsIngestor.new(client: client, logger: nil)
+      ingestor = build_ingestor(client)
 
       r1 = ingestor.run
       assert_equal 1, r1.inserted
@@ -92,7 +92,7 @@ module GitHub
       )
 
       client = EventsClient.new(events_url: @url, logger: nil)
-      result = PushEventsIngestor.new(client: client, logger: nil).run
+      result = build_ingestor(client).run
 
       assert_equal 1, result.inserted
       assert_equal 1, result.skipped_duplicate
@@ -103,11 +103,17 @@ module GitHub
       stub_request(:get, @url).to_return(status: 304, body: "")
 
       client = EventsClient.new(events_url: @url, logger: nil)
-      result = PushEventsIngestor.new(client: client, logger: nil).run
+      result = build_ingestor(client).run
 
       assert result.not_modified
       assert_equal 0, result.inserted
       assert_equal 0, PushEvent.count
+    end
+
+    private
+
+    def build_ingestor(client)
+      PushEventsIngestor.new(client: client, logger: nil, enrichment: nil)
     end
   end
 end

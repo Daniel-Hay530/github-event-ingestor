@@ -13,9 +13,10 @@ module GitHub
       keyword_init: true
     )
 
-    def initialize(client: EventsClient.new, logger: Rails.logger)
+    def initialize(client: EventsClient.new, enrichment: :auto, logger: Rails.logger)
       @client = client
       @logger = logger
+      @enrichment = build_enrichment(enrichment)
     end
 
     def run
@@ -69,6 +70,8 @@ module GitHub
         end
       end
 
+      @enrichment&.enrich_batch(push_types)
+
       log_summary(
         fetched: events.size,
         push_event_candidates: push_types.size,
@@ -88,6 +91,19 @@ module GitHub
     end
 
     private
+
+    def build_enrichment(mode)
+      case mode
+      when nil, false
+        nil
+      when :auto
+        if ActiveModel::Type::Boolean.new.cast(ENV.fetch("GITHUB_ENRICHMENT", "true"))
+          EnrichmentService.new(logger: @logger)
+        end
+      else
+        mode
+      end
+    end
 
     def extract_github_event_id(event)
       event["id"].presence&.to_s

@@ -10,9 +10,27 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2025_04_10_120000) do
+ActiveRecord::Schema[7.2].define(version: 2025_04_11_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
+
+  create_table "github_repositories", force: :cascade do |t|
+    t.bigint "github_id", null: false
+    t.string "full_name"
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["github_id"], name: "index_github_repositories_on_github_id", unique: true
+  end
+
+  create_table "github_users", force: :cascade do |t|
+    t.bigint "github_id", null: false
+    t.string "login"
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["github_id"], name: "index_github_users_on_github_id", unique: true
+  end
 
   create_table "push_events", force: :cascade do |t|
     t.string "github_event_id", null: false

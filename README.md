@@ -18,6 +18,7 @@ Rails 7 API-only app for ingesting GitHub public events (StrongMind take-home).
 | `HTTP_READ_TIMEOUT` | `15` | Faraday read timeout (seconds) |
 | `GITHUB_HTTP_MAX_RETRIES` | `5` | Max **429** retries before failing |
 | `GITHUB_HTTP_USER_AGENT` | `github-event-ingestor` | `User-Agent` sent to GitHub |
+| `GITHUB_ENRICHMENT` | `true` | After each ingest, `GET` +actor.url+ and +repo.url+ once per GitHub id and cache JSON in `github_users` / `github_repositories` (skipped if row exists) |
 
 The client honors `Retry-After` on **429** responses (with a minimum wait and a hard cap), parses `X-RateLimit-*` headers into `GitHub::RateLimitInfo`, and supports optional conditional requests via `If-None-Match` / **304** when you reuse a prior `ETag` from `GitHub::EventsClient#fetch`.
 
@@ -98,6 +99,16 @@ Each row is one GitHub public **PushEvent** from the feed. **`raw_payload`** kee
 | `before_sha` | `payload.before` | Previous tip (may be all zeros for new branches). |
 
 If `repo` or `payload` is missing or partial, structured fields may be null; **`raw_payload`** remains authoritative.
+
+### Enrichment (`github_users`, `github_repositories`)
+
+After push events are processed, **`GitHub::EnrichmentService`** loads full user and repository JSON from the `actor.url` and `repo.url` links in each PushEvent (same HTTP timeouts and 429 backoff as the events feed). Rows are keyed by GitHub’s numeric **`github_id`**; if a row already exists, **no HTTP request** is made for that id.
+
+**Partial success:** **404** on a resource URL → log warning, skip that actor/repo. **429** after max retries on a given request → log error, skip that fetch, ingest still completes. Other HTTP or JSON errors → log warning, continue.
+
+Inspect: `SELECT * FROM github_users LIMIT 5;` and `SELECT * FROM github_repositories LIMIT 5;`
+
+Set `GITHUB_ENRICHMENT=false` to disable enrichment (e.g. tests or offline work).
 
 ## Scaffold command used
 

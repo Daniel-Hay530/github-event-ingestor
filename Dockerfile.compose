@@ -2,7 +2,8 @@
 # Local development image for Docker Compose (web, ingest, test).
 
 ARG RUBY_VERSION=3.2.2
-FROM docker.io/library/ruby:${RUBY_VERSION}-bookworm-slim
+# Tag order is <version>-slim-<distro> (not *-bookworm-slim), see https://hub.docker.com/_/ruby/tags
+FROM docker.io/library/ruby:${RUBY_VERSION}-slim-bookworm
 
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y \

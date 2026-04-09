@@ -59,14 +59,13 @@ services:
       [
         "sh",
         "-c",
-        "./bin/rails db:prepare && RAILS_ENV=test ./bin/rails db:prepare && ./bin/rails zeitwerk:check && ./bin/rails runner \"puts '[test] smoke OK (add RSpec/Minitest in a later wave)'\"",
+        "RAILS_ENV=test ./bin/rails db:prepare && ./bin/rails zeitwerk:check && ./bin/rails test",
       ]
     volumes:
       - .:/rails
     environment:
-      RAILS_ENV: development
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_development
-      RAILS_TEST_DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_test
+      RAILS_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_test
       RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
     depends_on:
       db:

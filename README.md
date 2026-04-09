@@ -9,6 +9,20 @@ Rails 7 API-only app for ingesting GitHub public events (StrongMind take-home).
 
 ## Configuration
 
+### GitHub HTTP client (ingestion)
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `GITHUB_EVENTS_URL` | `https://api.github.com/events` | Public events feed URL |
+| `HTTP_CONNECT_TIMEOUT` | `5` | Faraday connect/open timeout (seconds) |
+| `HTTP_READ_TIMEOUT` | `15` | Faraday read timeout (seconds) |
+| `GITHUB_HTTP_MAX_RETRIES` | `5` | Max **429** retries before failing |
+| `GITHUB_HTTP_USER_AGENT` | `github-event-ingestor` | `User-Agent` sent to GitHub |
+
+The client honors `Retry-After` on **429** responses (with a minimum wait and a hard cap), parses `X-RateLimit-*` headers into `GitHub::RateLimitInfo`, and supports optional conditional requests via `If-None-Match` / **304** when you reuse a prior `ETag` from `GitHub::EventsClient#fetch`.
+
+### Rails credentials
+
 Rails encrypted credentials require `RAILS_MASTER_KEY`. From the repo root:
 
 ```bash
@@ -47,7 +61,7 @@ Services:
 | `db` | PostgreSQL 16 |
 | `web` | Puma on port **3000** |
 | `ingest` | One-shot ingestion command (to be wired to GitHub) |
-| `test` | `db:prepare`, Zeitwerk check, and a boot smoke run |
+| `test` | `db:prepare`, Zeitwerk check, and **`bin/rails test`** (Minitest + WebMock) |
 
 The app connects via `DATABASE_URL` to the `db` service when using Compose.
 

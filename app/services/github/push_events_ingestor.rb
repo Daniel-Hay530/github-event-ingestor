@@ -38,6 +38,7 @@ module GitHub
       inserted = 0
       skipped_duplicate = 0
       skipped_invalid = 0
+      seen_in_batch = {}
 
       push_types.each do |event|
         gid = extract_github_event_id(event)
@@ -47,10 +48,23 @@ module GitHub
           next
         end
 
+        if seen_in_batch[gid]
+          skipped_duplicate += 1
+          next
+        end
+        seen_in_batch[gid] = true
+
+        if PushEvent.exists?(github_event_id: gid)
+          skipped_duplicate += 1
+          next
+        end
+
         begin
-          PushEvent.create!(github_event_id: gid, raw_payload: event)
+          attrs = PushMetadataExtractor.call(event)
+          PushEvent.create!(attrs.merge(github_event_id: gid, raw_payload: event))
           inserted += 1
         rescue ActiveRecord::RecordNotUnique
+          # Rare: concurrent ingest or race with another process; still idempotent.
           skipped_duplicate += 1
         end
       end

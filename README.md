@@ -83,6 +83,22 @@ bin/rails github:ingest_push_events
 
 Requires a local PostgreSQL instance and matching `config/database.yml` settings (or `DATABASE_URL`).
 
+### Push event data model (`push_events`)
+
+Each row is one GitHub public **PushEvent** from the feed. **`raw_payload`** keeps the full JSON for audit. Structured columns are filled from that JSON so you can query without unpacking `jsonb`:
+
+| Column | Source (GitHub) | Notes |
+|--------|-----------------|--------|
+| `github_event_id` | Event `id` | Unique feed event id (string). |
+| `github_repository_id` | `repo.id` | Numeric repository id (stable; use for joins). |
+| `repository_full_name` | Derived from `repo.url` | `owner/repo` when the URL matches `…/repos/owner/repo`. |
+| `github_push_id` | `payload.push_id` | GitHub’s id for the push. |
+| `git_ref` | `payload.ref` | e.g. `refs/heads/main`. |
+| `head_sha` | `payload.head` | New tip commit. |
+| `before_sha` | `payload.before` | Previous tip (may be all zeros for new branches). |
+
+If `repo` or `payload` is missing or partial, structured fields may be null; **`raw_payload`** remains authoritative.
+
 ## Scaffold command used
 
 ```bash

@@ -11,7 +11,22 @@ module GitHub
     test "persists only PushEvent payloads" do
       body = [
         { "id" => "1", "type" => "WatchEvent" },
-        { "id" => "2", "type" => "PushEvent", "actor" => { "login" => "a" } }
+        {
+          "id" => "2",
+          "type" => "PushEvent",
+          "actor" => { "login" => "a" },
+          "repo" => {
+            "id" => 99,
+            "name" => "demo",
+            "url" => "https://api.github.com/repos/acme/demo"
+          },
+          "payload" => {
+            "push_id" => 55,
+            "ref" => "refs/heads/main",
+            "head" => "abc123",
+            "before" => "def456"
+          }
+        }
       ].to_json
 
       stub_request(:get, @url).to_return(
@@ -30,8 +45,15 @@ module GitHub
 
       rows = PushEvent.order(:github_event_id)
       assert_equal 1, rows.size
-      assert_equal "2", rows.first.github_event_id
-      assert_equal "PushEvent", rows.first.raw_payload["type"]
+      row = rows.first
+      assert_equal "2", row.github_event_id
+      assert_equal "PushEvent", row.raw_payload["type"]
+      assert_equal 99, row.github_repository_id
+      assert_equal "acme/demo", row.repository_full_name
+      assert_equal 55, row.github_push_id
+      assert_equal "refs/heads/main", row.git_ref
+      assert_equal "abc123", row.head_sha
+      assert_equal "def456", row.before_sha
     end
 
     test "second run does not insert duplicate github_event_id" do
@@ -51,6 +73,29 @@ module GitHub
       r2 = ingestor.run
       assert_equal 1, r2.skipped_duplicate
       assert_equal 0, r2.inserted
+      assert_equal 1, PushEvent.count
+    end
+
+    test "duplicate github_event_id in same response only inserts once" do
+      dup = {
+        "id" => "same",
+        "type" => "PushEvent",
+        "repo" => { "id" => 1, "url" => "https://api.github.com/repos/a/b" },
+        "payload" => { "push_id" => 1, "ref" => "refs/heads/x", "head" => "a", "before" => "b" }
+      }
+      body = [ dup, dup.deep_dup ].to_json
+
+      stub_request(:get, @url).to_return(
+        status: 200,
+        body: body,
+        headers: { "Content-Type" => "application/json" }
+      )
+
+      client = EventsClient.new(events_url: @url, logger: nil)
+      result = PushEventsIngestor.new(client: client, logger: nil).run
+
+      assert_equal 1, result.inserted
+      assert_equal 1, result.skipped_duplicate
       assert_equal 1, PushEvent.count
     end
 

@@ -5,10 +5,24 @@ module GitHub
   #
   # Policy: **404** → log + skip. **429** after max retries on a URL → log + skip that actor/repo (ingest continues).
   # Other HTTP / JSON errors → log + skip that resource.
+  #
+  # Optional **spacing between enrichment GETs** (+GITHUB_ENRICHMENT_MIN_INTERVAL_MS+, default +0+): reduces burst traffic
+  # when many distinct actor/repo ids appear in one batch (anonymous API limits).
   class EnrichmentService
-    def initialize(api: ResourceClient.new, logger: Rails.logger)
+    def initialize(
+      api: ResourceClient.new,
+      logger: Rails.logger,
+      min_interval_ms: nil,
+      sleeper: Kernel.method(:sleep),
+      clock: nil
+    )
       @api = api
       @logger = logger
+      ms = min_interval_ms.nil? ? Integer(ENV.fetch("GITHUB_ENRICHMENT_MIN_INTERVAL_MS", 0)) : Integer(min_interval_ms)
+      @min_interval_s = [ ms, 0 ].max / 1000.0
+      @sleeper = sleeper
+      @clock = clock || -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+      @next_enrichment_at = 0.0
     end
 
     # @param push_events [Array<Hash>] raw feed events with +type+ PushEvent
@@ -36,7 +50,9 @@ module GitHub
 
       return if GitHubUser.exists?(github_id: gid)
 
+      throttle_before_enrichment_get
       doc = @api.get_json(actor["url"].to_s)
+      throttle_after_enrichment_get
       return if doc.blank?
 
       GitHubUser.create!(
@@ -64,7 +80,9 @@ module GitHub
 
       return if GitHubRepository.exists?(github_id: gid)
 
+      throttle_before_enrichment_get
       doc = @api.get_json(repo["url"].to_s)
+      throttle_after_enrichment_get
       return if doc.blank?
 
       GitHubRepository.create!(
@@ -80,6 +98,21 @@ module GitHub
       @logger&.error("[github.enrich] repository rate limited: #{e.message}")
     rescue StandardError => e
       @logger&.warn("[github.enrich] repository: #{e.class} #{e.message}")
+    end
+
+    def throttle_before_enrichment_get
+      return if @min_interval_s <= 0.0
+
+      now = @clock.call
+      return if now >= @next_enrichment_at
+
+      @sleeper.call(@next_enrichment_at - now)
+    end
+
+    def throttle_after_enrichment_get
+      return if @min_interval_s <= 0.0
+
+      @next_enrichment_at = @clock.call + @min_interval_s
     end
   end
 end

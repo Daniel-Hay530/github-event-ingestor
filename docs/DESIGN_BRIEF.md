@@ -10,7 +10,7 @@ We need a small, reviewable service that **pulls GitHub’s public events feed**
 GitHub GET /events (JSON array)
         │
         ▼
-GitHub::EventsClient  ──► rate limits, 429 + Retry-After, optional ETag/304
+GitHub::EventsClient  ──► rate limits, 429 + Retry-After, If-None-Match / ETag / 304
         │
         ▼
 GitHub::PushEventsIngestor
@@ -20,7 +20,7 @@ GitHub::PushEventsIngestor
         └── GitHub::EnrichmentService → GET actor.url / repo.url (deduped by GitHub id)
         │
         ▼
-PostgreSQL (push_events, github_users, github_repositories)
+PostgreSQL (push_events, github_users, github_repositories, github_feed_states)
 ```
 
 **Entry point:** Rake task `github:ingest_push_events`, runnable locally or via `docker compose run --rm ingest`.
@@ -37,9 +37,9 @@ PostgreSQL (push_events, github_users, github_repositories)
 
 ## Rate limits and HTTP behavior
 
-- **Events feed:** `GitHub::EventsClient` reads `X-RateLimit-*`, backs off on **429** using `Retry-After` (bounded retries and max sleep cap).
+- **Events feed:** `GitHub::EventsClient` reads `X-RateLimit-*`, backs off on **429** using `Retry-After` (bounded retries and max sleep cap). Successful responses log `phase=events_fetch` with `ratelimit_remaining`, `ratelimit_limit`, and `ratelimit_reset` for operators.
 - **Enrichment:** Same timeouts and 429 handling via a shared-style `ResourceClient`; **429 after max retries** skips that URL and continues.
-- **304:** Optional `If-None-Match` / ETag support to avoid reprocessing unchanged feeds when callers pass a prior ETag.
+- **304 / ETag:** After each **200** response with an `ETag`, the ingestor persists it in **`github_feed_states`** (keyed by the configured feed URL) **only after** push rows for that response are written and best-effort enrichment finishes, so a crash mid-batch cannot advance the cursor and cause a later **304** to skip unprocessed events. The next run sends **`If-None-Match`**; GitHub may respond **304** with an empty body so no events are reprocessed—reducing redundant work under anonymous rate limits. **Continuous scheduling** (cron, systemd timer, etc.) is external; Compose runs one-shot `ingest` by design.
 
 ## Durability and idempotency
 
@@ -68,6 +68,7 @@ PostgreSQL (push_events, github_users, github_repositories)
 ## What we did **not** build
 
 - **Pagination** of the events feed: each ingest run performs **one** `GET` to the configured events URL and processes that response (GitHub’s public feed returns a single page per request; we do not follow `Link` headers for additional pages).
+- **Built-in daemon or Sidekiq loop** for polling: operators schedule `docker compose run --rm ingest` (or `bin/rails github:ingest_push_events`) on an interval; the service stays a small batch job.
 - **Webhooks** or HMAC verification.
 - **OAuth / PAT** flows (anonymous-only by design).
 - **Background jobs** (Sidekiq, etc.) or **Redis** for queues.

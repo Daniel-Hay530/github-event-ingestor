@@ -53,7 +53,10 @@ module GitHub
     private
 
     def inner_run(run_id, t0)
-      response = @client.fetch
+      prior_etag = GitHubFeedState.lookup_etag(@client.feed_url)
+      response = @client.fetch(etag: prior_etag)
+      log_events_fetch_context(run_id, response)
+
       if response.not_modified
         log_not_modified(run_id)
         return finish(
@@ -80,6 +83,10 @@ module GitHub
       skipped_invalid = counters[:skipped_invalid]
 
       enrich_safely(run_id, push_types)
+
+      # Persist feed ETag only after this batch's push rows and best-effort enrichment,
+      # so a crash mid-batch cannot skip re-fetching unprocessed events on the next run.
+      GitHubFeedState.store_etag!(@client.feed_url, response.etag) if response.etag.present?
 
       finish(
         run_id, t0,
@@ -234,6 +241,20 @@ module GitHub
         msg << " error_class=#{result.error_class} error_message=#{result.error_message.to_s.truncate(500)}"
       end
       @logger&.info(msg)
+    end
+
+    def log_events_fetch_context(run_id, response)
+      rl = response.rate_limit
+      return if rl.nil?
+
+      # GitHub usually sends X-RateLimit-*; skip a line of nils when stubs omit headers.
+      return if rl.limit.nil? && rl.remaining.nil? && rl.reset_at.nil?
+
+      reset = rl.reset_at&.iso8601
+      @logger&.info(
+        "[github.ingest] run_id=#{run_id} phase=events_fetch " \
+        "ratelimit_remaining=#{rl.remaining.inspect} ratelimit_limit=#{rl.limit.inspect} ratelimit_reset=#{reset.inspect}"
+      )
     end
   end
 end

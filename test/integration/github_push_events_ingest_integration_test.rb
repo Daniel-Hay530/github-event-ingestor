@@ -31,7 +31,13 @@ class GitHubPushEventsIngestIntegrationTest < ActiveSupport::TestCase
     stub_request(:get, @events_url).to_return(
       status: 200,
       body: feed,
-      headers: { "Content-Type" => "application/json" }
+      headers: {
+        "Content-Type" => "application/json",
+        "ETag" => "\"integration-etag\"",
+        "X-RateLimit-Limit" => "60",
+        "X-RateLimit-Remaining" => "55",
+        "X-RateLimit-Reset" => "1700000000"
+      }
     )
     stub_request(:get, @actor_url).to_return(
       status: 200,
@@ -67,5 +73,7 @@ class GitHubPushEventsIngestIntegrationTest < ActiveSupport::TestCase
     assert_equal "bob", GitHubUser.find_by!(github_id: 42).login
     assert_equal 100, GitHubRepository.find_by!(github_id: 100).github_id
     assert_equal "acme/widget", GitHubRepository.find_by!(github_id: 100).full_name
+
+    assert_equal "\"integration-etag\"", GitHubFeedState.find_by!(feed_url: @events_url).etag
   end
 end

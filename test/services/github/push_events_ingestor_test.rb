@@ -114,6 +114,53 @@ module GitHub
       assert result.success?
     end
 
+    test "stores ETag after 200 and uses If-None-Match so second run can be 304" do
+      etag = "\"feed-etag-1\""
+      body = [
+        {
+          "id" => "e1",
+          "type" => "PushEvent",
+          "repo" => { "id" => 1, "url" => "https://api.github.com/repos/a/b" },
+          "payload" => { "push_id" => 1, "ref" => "refs/heads/main", "head" => "a", "before" => "b" }
+        }
+      ].to_json
+
+      stub_request(:get, @url).to_return(
+        {
+          status: 200,
+          body: body,
+          headers: {
+            "Content-Type" => "application/json",
+            "ETag" => etag,
+            "X-RateLimit-Limit" => "60",
+            "X-RateLimit-Remaining" => "59",
+            "X-RateLimit-Reset" => "1700000000"
+          }
+        },
+        {
+          status: 304,
+          body: "",
+          headers: {
+            "X-RateLimit-Limit" => "60",
+            "X-RateLimit-Remaining" => "58",
+            "X-RateLimit-Reset" => "1700000000"
+          }
+        }
+      )
+
+      client = EventsClient.new(events_url: @url, logger: nil)
+      ingestor = build_ingestor(client)
+
+      r1 = ingestor.run
+      assert_equal 1, r1.inserted
+      assert_equal etag, GitHubFeedState.find_by!(feed_url: @url).etag
+
+      r2 = ingestor.run
+      assert r2.not_modified
+      assert_equal 0, r2.inserted
+      assert_equal 1, PushEvent.count
+    end
+
     test "invalid events JSON from API yields failed result without raising" do
       stub_request(:get, @url).to_return(
         status: 200,

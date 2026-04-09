@@ -74,6 +74,16 @@ Runs `db:prepare`, Zeitwerk check, and **`bin/rails test`** (Minitest + WebMock)
 
 The app connects via `DATABASE_URL` to the `db` service when using Compose. **`web`** and **`ingest`** set **`RAILS_LOG_TO_STDOUT=true`** so Rails and `[github.ingest]` lines show up in `docker compose logs` and in the terminal for `docker compose run`.
 
+### Scheduled / unattended ingestion
+
+The **`ingest`** service runs **one batch** per invocation (fetch → persist → enrich → exit). For unattended operation, schedule the same command your reviewer uses, for example every 10 minutes from the repo root:
+
+```bash
+*/10 * * * * cd /path/to/github-event-ingestor && docker compose run --rm ingest >> /tmp/github-ingest.log 2>&1
+```
+
+Adjust the interval to balance freshness against GitHub’s anonymous rate limits. The app persists the last **`ETag`** for `GITHUB_EVENTS_URL` in **`github_feed_states`**, so when the feed is unchanged GitHub can respond **304** and the run skips re-fetching the JSON body.
+
 ## How to verify (clean checkout)
 
 Use **only** the README and a checkout of this repo.
@@ -85,7 +95,7 @@ Use **only** the README and a checkout of this repo.
 
 2. **`docker compose run --rm ingest`**  
    - **Time to first data:** usually **a few seconds** after migrations, depending on GitHub latency and rate limits.  
-   - **Expected logs (stdout):** lines tagged `[github.ingest]` — at minimum `phase=start`, then either `phase=not_modified` (304 path) or processing, then **`phase=summary`** with `duration_ms`, `fetched`, `push_events`, `inserted`, `skipped_duplicate`, `skipped_invalid`, `success=true/false`.  
+   - **Expected logs (stdout):** lines tagged `[github.ingest]` — at minimum `phase=start`, then after a successful HTTP response to the events URL **`phase=events_fetch`** with `ratelimit_remaining`, `ratelimit_limit`, and `ratelimit_reset` (from GitHub’s `X-RateLimit-*` headers when present), then either `phase=not_modified` (304 path) or processing, then **`phase=summary`** with `duration_ms`, `fetched`, `push_events`, `inserted`, `skipped_duplicate`, `skipped_invalid`, `success=true/false`.  
    - If the events response is not valid JSON, you may see `[github.events] invalid_events_json` with a short `body_preview`, then a failed summary with `success=false`.
 
 3. **`docker compose run --rm test`**  
@@ -97,6 +107,8 @@ Use **only** the README and a checkout of this repo.
    docker compose exec db psql -U postgres -d github_event_ingestor -c \
      "SELECT github_event_id, repository_full_name, head_sha FROM push_events ORDER BY created_at DESC LIMIT 5;"
    ```  
+   **ETag state** (after at least one **200** response with an `ETag` header):  
+   `docker compose exec db psql -U postgres -d github_event_ingestor -c "SELECT feed_url, left(etag, 40) AS etag_prefix, updated_at FROM github_feed_states;"`  
    After enrichment:  
    `docker compose exec db psql -U postgres -d github_event_ingestor -c "SELECT login, github_id FROM github_users LIMIT 5;"`  
    and the same for `github_repositories` with `SELECT full_name, github_id ...`.  

@@ -11,6 +11,11 @@ module GitHub
       @url = "#{@base}/events"
     end
 
+    test "exposes configured feed_url" do
+      client = EventsClient.new(events_url: @url, logger: nil)
+      assert_equal @url, client.feed_url
+    end
+
     test "GET returns parsed JSON array and rate limit info" do
       stub_request(:get, @url).to_return(
         status: 200,

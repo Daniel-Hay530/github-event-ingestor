@@ -28,6 +28,8 @@ module GitHub
     DEFAULT_EVENTS_URL = "https://api.github.com/events"
     MAX_RETRY_AFTER_SECONDS = 600
 
+    attr_reader :feed_url
+
     def initialize(
       events_url: ENV.fetch("GITHUB_EVENTS_URL", DEFAULT_EVENTS_URL),
       connect_timeout: Float(ENV.fetch("HTTP_CONNECT_TIMEOUT", 5)),
@@ -37,10 +39,11 @@ module GitHub
       sleeper: Kernel.method(:sleep),
       logger: Rails.logger
     )
+      @feed_url = events_url.to_s
       @max_rate_limit_retries = max_rate_limit_retries
       @sleeper = sleeper
       @logger = logger
-      base_url, @path = self.class.split_events_url(events_url)
+      base_url, @path = self.class.split_events_url(@feed_url)
       @connection = Faraday.new(url: base_url) do |f|
         f.headers["Accept"] = "application/vnd.github+json"
         f.headers["User-Agent"] = user_agent

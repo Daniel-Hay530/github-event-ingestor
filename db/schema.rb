@@ -10,9 +10,17 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2025_04_11_120000) do
+ActiveRecord::Schema[7.2].define(version: 2025_04_12_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
+
+  create_table "github_feed_states", force: :cascade do |t|
+    t.string "feed_url", null: false
+    t.string "etag"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["feed_url"], name: "index_github_feed_states_on_feed_url", unique: true
+  end
 
   create_table "github_repositories", force: :cascade do |t|
     t.bigint "github_id", null: false

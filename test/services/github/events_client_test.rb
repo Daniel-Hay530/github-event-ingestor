@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "logger"
+require "stringio"
 require "test_helper"
 
 module GitHub
@@ -99,6 +101,19 @@ module GitHub
       client = EventsClient.new(events_url: @url, logger: nil)
 
       assert_raises(EventsClient::InvalidJsonError) { client.fetch }
+    end
+
+    test "invalid JSON logs a preview before raising" do
+      stub_request(:get, @url).to_return(status: 200, body: "not-json")
+
+      log = StringIO.new
+      logger = Logger.new(log)
+      client = EventsClient.new(events_url: @url, logger: logger)
+
+      assert_raises(EventsClient::InvalidJsonError) { client.fetch }
+
+      assert_match(/invalid_events_json/, log.string)
+      assert_match(/not-json/, log.string)
     end
 
     test "JSON object instead of array raises InvalidJsonError" do

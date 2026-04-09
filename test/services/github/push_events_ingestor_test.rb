@@ -54,6 +54,9 @@ module GitHub
       assert_equal "refs/heads/main", row.git_ref
       assert_equal "abc123", row.head_sha
       assert_equal "def456", row.before_sha
+      assert result.success?
+      assert result.run_id.present?
+      assert result.duration_ms.is_a?(Integer)
     end
 
     test "second run does not insert duplicate github_event_id" do
@@ -108,6 +111,21 @@ module GitHub
       assert result.not_modified
       assert_equal 0, result.inserted
       assert_equal 0, PushEvent.count
+      assert result.success?
+    end
+
+    test "invalid events JSON from API yields failed result without raising" do
+      stub_request(:get, @url).to_return(
+        status: 200,
+        body: "not-json",
+        headers: { "Content-Type" => "application/json" }
+      )
+
+      client = EventsClient.new(events_url: @url, logger: nil)
+      result = build_ingestor(client).run
+
+      assert_not result.success?
+      assert_equal "GitHub::EventsClient::InvalidJsonError", result.error_class
     end
 
     private

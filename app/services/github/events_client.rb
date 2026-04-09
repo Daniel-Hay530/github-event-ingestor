@@ -98,10 +98,12 @@ module GitHub
       begin
         parsed = JSON.parse(body)
       rescue JSON::ParserError => e
+        log_invalid_response_body(body, "JSON::ParserError: #{e.message}")
         raise InvalidJsonError, e.message
       end
 
       unless parsed.is_a?(Array)
+        log_invalid_response_body(body, "expected JSON array, got #{parsed.class}")
         raise InvalidJsonError, "Expected JSON array, got #{parsed.class}"
       end
 
@@ -154,6 +156,12 @@ module GitHub
         "[github.events] rate limited (429), sleeping #{seconds}s before retry " \
         "(attempt #{attempt}/#{@max_rate_limit_retries})"
       )
+    end
+
+    def log_invalid_response_body(body, hint)
+      preview = body.to_s.byteslice(0, 240)
+      preview = preview.to_s.gsub(/\s+/, " ")
+      @logger&.warn("[github.events] invalid_events_json #{hint} body_preview=#{preview.inspect}")
     end
   end
 end

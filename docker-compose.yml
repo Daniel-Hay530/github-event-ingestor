@@ -25,7 +25,7 @@ services:
       - "3000:3000"
     environment:
       RAILS_ENV: development
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_development
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor
       RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
     depends_on:
       db:
@@ -39,13 +39,13 @@ services:
       [
         "sh",
         "-c",
-        "./bin/rails db:prepare && ./bin/rails runner \"puts '[ingest] placeholder — implement GitHub events ingestion'\"",
+        "./bin/rails db:prepare && ./bin/rails github:ingest_push_events",
       ]
     volumes:
       - .:/rails
     environment:
       RAILS_ENV: development
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor_development
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/github_event_ingestor
       RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
     depends_on:
       db:

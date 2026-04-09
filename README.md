@@ -40,12 +40,14 @@ export RAILS_MASTER_KEY="$(cat config/master.key)"
 docker compose up --build
 ```
 
-**Run one-off ingestion job (placeholder until ingestion is implemented):**
+**Run one-off ingestion** (fetches public events, persists `PushEvent` rows into `push_events`):
 
 ```bash
 export RAILS_MASTER_KEY="$(cat config/master.key)"
 docker compose run --rm ingest
 ```
+
+This runs `bin/rails github:ingest_push_events` after `db:prepare`. Re-running is safe: duplicate GitHub event ids are skipped (unique index on `github_event_id`).
 
 **Run tests / smoke checks:**
 
@@ -60,7 +62,7 @@ Services:
 |--------|------|
 | `db` | PostgreSQL 16 |
 | `web` | Puma on port **3000** |
-| `ingest` | One-shot ingestion command (to be wired to GitHub) |
+| `ingest` | One-shot `github:ingest_push_events` (GitHub public events → `push_events`) |
 | `test` | `db:prepare`, Zeitwerk check, and **`bin/rails test`** (Minitest + WebMock) |
 
 The app connects via `DATABASE_URL` to the `db` service when using Compose.
@@ -73,7 +75,13 @@ bin/rails db:prepare
 bin/rails server
 ```
 
-Requires a local PostgreSQL instance and matching `config/database.yml` settings.
+**Ingest once (hits real GitHub API; respect rate limits):**
+
+```bash
+bin/rails github:ingest_push_events
+```
+
+Requires a local PostgreSQL instance and matching `config/database.yml` settings (or `DATABASE_URL`).
 
 ## Scaffold command used
 
@@ -96,5 +104,5 @@ Docker:
 ## Verification (expand as features land)
 
 1. **Compose:** `docker compose up --build` — `web` should log Puma listening; `db` should pass healthcheck.
-2. **Database:** After `docker compose run --rm ingest` or `web` startup, connect to Postgres and confirm `github_event_ingestor_development` exists once migrations exist.
+2. **Database:** After `docker compose run --rm ingest` or `web` startup, connect to Postgres and confirm `github_event_ingestor` exists once migrations exist.
 3. **Logs:** Use `docker compose logs -f web` for API output.
